@@ -1,0 +1,533 @@
+@page "/feature"
+@using AuthManagement.Models
+@using AuthManagement.Services
+@inject RBACService RBACService
+@inject PermissionService PermissionService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<Feature> Logger
+@attribute [Authorize]
+
+<PageTitle>Feature Management</PageTitle>
+
+<div class="container-fluid mt-4">
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="row mb-4">
+                <div class="col-12 d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">Feature Management</h4>
+                    @if (_canCreate)
+                    {
+                        <button class="btn btn-primary" @onclick="@(() => OpenOffcanvas(null))">
+                            <i class="bi bi-plus-lg me-2"></i>Add Feature
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-12">
+                    @if (_isLoading)
+                    {
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2">Loading features...</p>
+                        </div>
+                    }
+                    else if (_hasError)
+                    {
+                        <div class="alert alert-danger" role="alert">
+                            <i class="bi bi-exclamation-triangle me-2"></i>@_errorMessage
+                        </div>
+                    }
+                    else if (_features != null && _features.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover table-striped">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Description</th>
+                                        <th>RouteUrl</th>
+                                        <th>IsMainMenu</th>
+                                        <th>ParentMenu</th>
+                                        <th>DisplayOrder</th>
+                                        <th>Level</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var feature in _features.OrderBy(f => f.DisplayOrder))
+                                    {
+                                        <tr>
+                                            <td>
+                                                @if (feature.Level > 0)
+                                                {
+                                                    <span class="text-muted">@(new string('-', feature.Level * 2)) </span>
+                                                }
+                                                @feature.Name
+                                            </td>
+                                            <td>@(feature.Description ?? "-")</td>
+                                            <td>@(feature.RouteUrl ?? "-")</td>
+                                            <td>
+                                                @if (feature.IsMainMenu)
+                                                {
+                                                    <span class="badge bg-success">Yes</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary">No</span>
+                                                }
+                                            </td>
+                                            <td>@(feature.ParentFeatureName ?? "-")</td>
+                                            <td>@feature.DisplayOrder</td>
+                                            <td>@feature.Level</td>
+                                            <td class="text-end">
+                                                @if (_canView)
+                                                {
+                                                    <button class="btn btn-sm btn-info me-1"
+                                                            @onclick="@(() => OpenOffcanvas(feature, true))"
+                                                            title="View">
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                }
+                                                @if (_canEdit)
+                                                {
+                                                    <button class="btn btn-sm btn-primary me-1"
+                                                            @onclick="@(() => OpenOffcanvas(feature))"
+                                                            title="Edit">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                }
+                                                @if (_canDelete)
+                                                {
+                                                    <button class="btn btn-sm btn-danger"
+                                                            @onclick="@(() => DeleteFeature(feature))"
+                                                            title="Delete">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-info" role="alert">
+                            <i class="bi bi-info-circle me-2"></i>No features found.
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Offcanvas for Add/Edit/View *@
+<div class="offcanvas offcanvas-end @(_isOffcanvasOpen ? "show" : "")"
+     tabindex="-1"
+     style="@(_isOffcanvasOpen ? "visibility: visible;" : "visibility: hidden;")">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title">
+            @if (_isViewMode)
+            {
+                <text>View Feature</text>
+            }
+            else if (_selectedFeature?.Id != Guid.Empty)
+            {
+                <text>Edit Feature</text>
+            }
+            else
+            {
+                <text>Add Feature</text>
+            }
+        </h5>
+        <button type="button" class="btn-close" @onclick="CloseOffcanvas"></button>
+    </div>
+    <div class="offcanvas-body">
+        <EditForm Model="@_featureModel" OnValidSubmit="@HandleSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="name" class="form-label">Name <span class="text-danger">*</span></label>
+                <InputText id="name" class="form-control" @bind-Value="_featureModel.Name" disabled="@_isViewMode" />
+                <ValidationMessage For="@(() => _featureModel.Name)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <InputTextArea id="description" class="form-control" rows="3"
+                               @bind-Value="_featureModel.Description" disabled="@_isViewMode" />
+            </div>
+
+            <div class="mb-3">
+                <div class="form-check">
+                    @* <input class="form-check-input" type="checkbox" id="isMainMenu" 
+                           @bind="_featureModel.IsMainMenu" disabled="@_isViewMode"
+                           @onchange="OnMainMenuChanged" /> *@
+                    <input class="form-check-input" type="checkbox" id="isMainMenu"
+                           checked="@_featureModel.IsMainMenu"
+                           @onchange="OnMainMenuChanged"
+                           disabled="@_isViewMode" />
+
+                    <label class="form-check-label" for="isMainMenu">
+                        Is Main Menu
+                    </label>
+                </div>
+                <small class="form-text text-muted">Check this if this feature is a top-level menu item</small>
+            </div>
+
+            @if (!_featureModel.IsMainMenu)
+            {
+                <div class="mb-3">
+                    <label for="parentFeature" class="form-label">Parent Menu</label>
+                    <select id="parentFeature" class="form-select" 
+                            @bind="_featureModel.ParentFeatureId" disabled="@_isViewMode">
+                        <option value="">Select Parent Menu</option>
+                        @foreach (var feature in _parentFeatures)
+                        {
+                            <option value="@feature.Id">@feature.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <div class="mb-3">
+                <label for="routeUrl" class="form-label">Route URL</label>
+                <InputText id="routeUrl" class="form-control" @bind-Value="_featureModel.RouteUrl" 
+                          disabled="@_isViewMode" placeholder="/example" />
+                <small class="form-text text-muted">URL path for navigation (e.g., /department, /role)</small>
+            </div>
+
+            <div class="mb-3">
+                <label for="icon" class="form-label">Icon</label>
+                <InputText id="icon" class="form-control" @bind-Value="_featureModel.Icon" 
+                          disabled="@_isViewMode" placeholder="bi-house" />
+                <small class="form-text text-muted">Bootstrap icon class (e.g., bi-house, bi-person)</small>
+            </div>
+
+            <div class="mb-3">
+                <label for="displayOrder" class="form-label">Display Order <span class="text-danger">*</span></label>
+                <InputNumber id="displayOrder" class="form-control" @bind-Value="_featureModel.DisplayOrder" 
+                            disabled="@_isViewMode" />
+                <ValidationMessage For="@(() => _featureModel.DisplayOrder)" />
+                <small class="form-text text-muted">Lower numbers appear first</small>
+            </div>
+
+            @if (!_isViewMode)
+            {
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseOffcanvas">Cancel</button>
+                    <button type="submit" class="btn btn-primary" disabled="@_isSaving">
+                        @if (_isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                        }
+                        @(_selectedFeature?.Id != Guid.Empty ? "Update" : "Create")
+                    </button>
+                </div>
+            }
+        </EditForm>
+    </div>
+</div>
+
+@* Backdrop *@
+@if (_isOffcanvasOpen)
+{
+    <div class="offcanvas-backdrop fade show" @onclick="CloseOffcanvas"></div>
+}
+
+@code {
+    private List<FeatureDto> _features = new();
+    private List<FeatureDto> _parentFeatures = new();
+    private FeatureDto? _selectedFeature;
+    private FeatureFormModel _featureModel = new();
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+    private bool _isOffcanvasOpen = false;
+    private bool _isViewMode = false;
+    private bool _hasError = false;
+    private string _errorMessage = string.Empty;
+
+    // Permission flags
+    private bool _canView = false;
+    private bool _canCreate = false;
+    private bool _canEdit = false;
+    private bool _canDelete = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Logger.LogInformation("Feature page initializing...");
+
+            // Check authentication
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (!authState.User.Identity?.IsAuthenticated ?? true)
+            {
+                Logger.LogWarning("User not authenticated, redirecting to login");
+                NavigationManager.NavigateTo("/login");
+                return;
+            }
+
+            // Get user permissions for this page
+            var permissions = await PermissionService.GetPagePermissionsAsync("Feature");
+            _canView = permissions.CanView;
+            _canCreate = permissions.CanAdd;
+            _canEdit = permissions.CanEdit;
+            _canDelete = permissions.CanDelete;
+
+            Logger.LogInformation("Permissions set - View: {View}, Create: {Create}, Edit: {Edit}, Delete: {Delete}",
+                _canView, _canCreate, _canEdit, _canDelete);
+
+            // Load features
+            await LoadFeatures();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error initializing Feature page");
+            _hasError = true;
+            _errorMessage = $"Error initializing page: {ex.Message}";
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadFeatures()
+    {
+        _isLoading = true;
+        _hasError = false;
+
+        try
+        {
+            Logger.LogInformation("Loading features...");
+            var response = await RBACService.GetAllFeaturesAsync();
+
+            if (response.Success && response.Data != null)
+            {
+                _features = response.Data;
+                _parentFeatures = _features.Where(f => f.IsMainMenu || f.Level == 0).ToList();
+                Logger.LogInformation("Loaded {Count} features", _features.Count);
+            }
+            else
+            {
+                _hasError = true;
+                _errorMessage = response.Message ?? "Failed to load features";
+                Logger.LogWarning("Failed to load features: {Message}", _errorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading features");
+            _hasError = true;
+            _errorMessage = $"Error loading features: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenOffcanvas(FeatureDto? feature, bool viewMode = false)
+    {
+        _selectedFeature = feature;
+        _isViewMode = viewMode;
+
+        if (feature != null)
+        {
+            _featureModel = new FeatureFormModel
+            {
+                Name = feature.Name,
+                Description = feature.Description,
+                RouteUrl = feature.RouteUrl,
+                IsMainMenu = feature.IsMainMenu,
+                ParentFeatureId = feature.ParentFeatureId?.ToString() ?? "",
+                DisplayOrder = feature.DisplayOrder,
+                Icon = feature.Icon
+            };
+        }
+        else
+        {
+            _featureModel = new FeatureFormModel { DisplayOrder = _features.Count + 1 };
+        }
+
+        _isOffcanvasOpen = true;
+    }
+
+    private void CloseOffcanvas()
+    {
+        _isOffcanvasOpen = false;
+        _selectedFeature = null;
+        _featureModel = new FeatureFormModel();
+        _isViewMode = false;
+    }
+
+    private void OnMainMenuChanged(ChangeEventArgs e)
+    {
+        _featureModel.IsMainMenu = (bool)e.Value!;
+        if (_featureModel.IsMainMenu)
+        {
+            _featureModel.ParentFeatureId = "";
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        _isSaving = true;
+        try
+        {
+            // Calculate level
+            int level = 0;
+            if (!_featureModel.IsMainMenu && !string.IsNullOrEmpty(_featureModel.ParentFeatureId))
+            {
+                var parentId = Guid.Parse(_featureModel.ParentFeatureId);
+                var parent = _features.FirstOrDefault(f => f.Id == parentId);
+                level = (parent?.Level ?? 0) + 1;
+            }
+
+            if (_selectedFeature?.Id != Guid.Empty && _selectedFeature != null)
+            {
+                // Update
+                var updateRequest = new UpdateFeatureRequest
+                {
+                    Id = _selectedFeature.Id,
+                    Name = _featureModel.Name,
+                    Description = _featureModel.Description,
+                    RouteUrl = _featureModel.RouteUrl,
+                    IsMainMenu = _featureModel.IsMainMenu,
+                    ParentFeatureId = string.IsNullOrEmpty(_featureModel.ParentFeatureId) ? null : Guid.Parse(_featureModel.ParentFeatureId),
+                    DisplayOrder = _featureModel.DisplayOrder,
+                    Level = level,
+                    Icon = _featureModel.Icon
+                };
+
+                var response = await RBACService.UpdateFeatureAsync(_selectedFeature.Id, updateRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("Feature updated successfully");
+                    await LoadFeatures();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to update feature");
+                }
+            }
+            else
+            {
+                // Create
+                var createRequest = new CreateFeatureRequest
+                {
+                    Name = _featureModel.Name,
+                    Description = _featureModel.Description,
+                    RouteUrl = _featureModel.RouteUrl,
+                    IsMainMenu = _featureModel.IsMainMenu,
+                    ParentFeatureId = string.IsNullOrEmpty(_featureModel.ParentFeatureId) ? null : Guid.Parse(_featureModel.ParentFeatureId),
+                    DisplayOrder = _featureModel.DisplayOrder,
+                    Level = level,
+                    Icon = _featureModel.Icon
+                };
+
+                var response = await RBACService.CreateFeatureAsync(createRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("Feature created successfully");
+                    await LoadFeatures();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to create feature");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error saving feature");
+            await ShowError($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task DeleteFeature(FeatureDto feature)
+    {
+        try
+        {
+            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+                "Delete Feature",
+                $"Are you sure you want to delete '{feature.Name}'? This action cannot be undone.");
+
+            if (confirmed)
+            {
+                var response = await RBACService.DeleteFeatureAsync(feature.Id);
+                if (response.Success)
+                {
+                    await ShowSuccess("Feature deleted successfully");
+                    await LoadFeatures();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to delete feature");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error deleting feature");
+            await ShowError($"Error deleting feature: {ex.Message}");
+        }
+    }
+
+    private async Task ShowSuccess(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "success", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing success toast");
+        }
+    }
+
+    private async Task ShowError(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "error", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing error toast");
+        }
+    }
+
+    public class FeatureFormModel
+    {
+        [Required(ErrorMessage = "Name is required")]
+        [StringLength(100, ErrorMessage = "Name cannot exceed 100 characters")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(500, ErrorMessage = "Description cannot exceed 500 characters")]
+        public string? Description { get; set; }
+
+        public string? RouteUrl { get; set; }
+
+        public bool IsMainMenu { get; set; }
+
+        public string? ParentFeatureId { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Display order must be greater than 0")]
+        public int DisplayOrder { get; set; } = 1;
+
+        public string? Icon { get; set; }
+    }
+}

@@ -1,0 +1,440 @@
+@page "/page"
+@using AuthManagement.Models
+@using AuthManagement.Services
+@inject RBACService RBACService
+@inject PermissionService PermissionService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<Page> Logger
+@attribute [Authorize]
+
+<PageTitle>Page Management</PageTitle>
+
+<div class="container-fluid mt-4">
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="row mb-4">
+                <div class="col-12 d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">Page Management</h4>
+                    @if (_canCreate)
+                    {
+                        <button class="btn btn-primary" @onclick="@(() => OpenOffcanvas(null))">
+                            <i class="bi bi-plus-lg me-2"></i>Add Page
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-12">
+                    @if (_isLoading)
+                    {
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2">Loading pages...</p>
+                        </div>
+                    }
+                    else if (_hasError)
+                    {
+                        <div class="alert alert-danger" role="alert">
+                            <i class="bi bi-exclamation-triangle me-2"></i>@_errorMessage
+                        </div>
+                    }
+                    else if (_pages != null && _pages.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover table-striped">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Description</th>
+                                        <th>URL</th>
+                                        <th>DisplayOrder</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var pageItem in _pages.OrderBy(p => p.DisplayOrder))
+                                    {
+                                        <tr>
+                                            <td>@pageItem.Name</td>
+                                            <td>@(pageItem.Description ?? "-")</td>
+                                            <td><code>@pageItem.Url</code></td>
+                                            <td>@pageItem.DisplayOrder</td>
+                                            <td class="text-end">
+                                                @if (_canView)
+                                                {
+                                                    <button class="btn btn-sm btn-info me-1"
+                                                            @onclick="@(() => OpenOffcanvas(pageItem, true))"
+                                                            title="View">
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                }
+                                                @if (_canEdit)
+                                                {
+                                                    <button class="btn btn-sm btn-primary me-1"
+                                                            @onclick="@(() => OpenOffcanvas(pageItem))"
+                                                            title="Edit">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                }
+                                                @if (_canDelete)
+                                                {
+                                                    <button class="btn btn-sm btn-danger"
+                                                            @onclick="@(() => DeletePage(pageItem))"
+                                                            title="Delete">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-info" role="alert">
+                            <i class="bi bi-info-circle me-2"></i>No pages found.
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Offcanvas for Add/Edit/View *@
+<div class="offcanvas offcanvas-end @(_isOffcanvasOpen ? "show" : "")"
+     tabindex="-1"
+     style="@(_isOffcanvasOpen ? "visibility: visible;" : "visibility: hidden;")">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title">
+            @if (_isViewMode)
+            {
+                <text>View Page</text>
+            }
+            else if (_selectedPage?.Id != Guid.Empty)
+            {
+                <text>Edit Page</text>
+            }
+            else
+            {
+                <text>Add Page</text>
+            }
+        </h5>
+        <button type="button" class="btn-close" @onclick="CloseOffcanvas"></button>
+    </div>
+    <div class="offcanvas-body">
+        <EditForm Model="@_pageModel" OnValidSubmit="@HandleSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="name" class="form-label">Name <span class="text-danger">*</span></label>
+                <InputText id="name" class="form-control" @bind-Value="_pageModel.Name" disabled="@_isViewMode" />
+                <ValidationMessage For="@(() => _pageModel.Name)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <InputTextArea id="description" class="form-control" rows="3"
+                               @bind-Value="_pageModel.Description" disabled="@_isViewMode" />
+            </div>
+
+            <div class="mb-3">
+                <label for="url" class="form-label">URL <span class="text-danger">*</span></label>
+                <InputText id="url" class="form-control" @bind-Value="_pageModel.Url" 
+                          disabled="@_isViewMode" placeholder="/example-page" />
+                <ValidationMessage For="@(() => _pageModel.Url)" />
+                <small class="form-text text-muted">URL path for this page (e.g., /department, /role)</small>
+            </div>
+
+            <div class="mb-3">
+                <label for="displayOrder" class="form-label">Display Order <span class="text-danger">*</span></label>
+                <InputNumber id="displayOrder" class="form-control" @bind-Value="_pageModel.DisplayOrder" 
+                            disabled="@_isViewMode" />
+                <ValidationMessage For="@(() => _pageModel.DisplayOrder)" />
+                <small class="form-text text-muted">Lower numbers appear first</small>
+            </div>
+
+            @if (!_isViewMode)
+            {
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseOffcanvas">Cancel</button>
+                    <button type="submit" class="btn btn-primary" disabled="@_isSaving">
+                        @if (_isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                        }
+                        @(_selectedPage?.Id != Guid.Empty ? "Update" : "Create")
+                    </button>
+                </div>
+            }
+        </EditForm>
+    </div>
+</div>
+
+@* Backdrop *@
+@if (_isOffcanvasOpen)
+{
+    <div class="offcanvas-backdrop fade show" @onclick="CloseOffcanvas"></div>
+}
+
+@code {
+    private List<PageDto> _pages = new();
+    private PageDto? _selectedPage;
+    private PageFormModel _pageModel = new();
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+    private bool _isOffcanvasOpen = false;
+    private bool _isViewMode = false;
+    private bool _hasError = false;
+    private string _errorMessage = string.Empty;
+
+    // Permission flags
+    private bool _canView = false;
+    private bool _canCreate = false;
+    private bool _canEdit = false;
+    private bool _canDelete = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Logger.LogInformation("Page management page initializing...");
+
+            // Check authentication
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (!authState.User.Identity?.IsAuthenticated ?? true)
+            {
+                Logger.LogWarning("User not authenticated, redirecting to login");
+                NavigationManager.NavigateTo("/login");
+                return;
+            }
+
+            // Get user permissions for this page
+            var permissions = await PermissionService.GetPagePermissionsAsync("Page");
+            _canView = permissions.CanView;
+            _canCreate = permissions.CanAdd;
+            _canEdit = permissions.CanEdit;
+            _canDelete = permissions.CanDelete;
+
+            Logger.LogInformation("Permissions set - View: {View}, Create: {Create}, Edit: {Edit}, Delete: {Delete}",
+                _canView, _canCreate, _canEdit, _canDelete);
+
+            // Load pages
+            await LoadPages();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error initializing Page management page");
+            _hasError = true;
+            _errorMessage = $"Error initializing page: {ex.Message}";
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadPages()
+    {
+        _isLoading = true;
+        _hasError = false;
+
+        try
+        {
+            Logger.LogInformation("Loading pages...");
+            var response = await RBACService.GetAllPagesAsync();
+
+            if (response.Success && response.Data != null)
+            {
+                _pages = response.Data;
+                Logger.LogInformation("Loaded {Count} pages", _pages.Count);
+            }
+            else
+            {
+                _hasError = true;
+                _errorMessage = response.Message ?? "Failed to load pages";
+                Logger.LogWarning("Failed to load pages: {Message}", _errorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading pages");
+            _hasError = true;
+            _errorMessage = $"Error loading pages: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenOffcanvas(PageDto? page, bool viewMode = false)
+    {
+        _selectedPage = page;
+        _isViewMode = viewMode;
+
+        if (page != null)
+        {
+            _pageModel = new PageFormModel
+            {
+                Name = page.Name,
+                Description = page.Description,
+                Url = page.Url,
+                DisplayOrder = page.DisplayOrder
+            };
+        }
+        else
+        {
+            _pageModel = new PageFormModel { DisplayOrder = _pages.Count + 1 };
+        }
+
+        _isOffcanvasOpen = true;
+    }
+
+    private void CloseOffcanvas()
+    {
+        _isOffcanvasOpen = false;
+        _selectedPage = null;
+        _pageModel = new PageFormModel();
+        _isViewMode = false;
+    }
+
+    private async Task HandleSubmit()
+    {
+        _isSaving = true;
+        try
+        {
+            if (_selectedPage?.Id != Guid.Empty && _selectedPage != null)
+            {
+                // Update
+                var updateRequest = new UpdatePageRequest
+                {
+                    Id = _selectedPage.Id,
+                    Name = _pageModel.Name,
+                    Description = _pageModel.Description,
+                    Url = _pageModel.Url,
+                    DisplayOrder = _pageModel.DisplayOrder
+                };
+
+                var response = await RBACService.UpdatePageAsync(_selectedPage.Id, updateRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("Page updated successfully");
+                    await LoadPages();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to update page");
+                }
+            }
+            else
+            {
+                // Create
+                var createRequest = new CreatePageRequest
+                {
+                    Name = _pageModel.Name,
+                    Description = _pageModel.Description,
+                    Url = _pageModel.Url,
+                    DisplayOrder = _pageModel.DisplayOrder
+                };
+
+                var response = await RBACService.CreatePageAsync(createRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("Page created successfully");
+                    await LoadPages();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to create page");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error saving page");
+            await ShowError($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task DeletePage(PageDto page)
+    {
+        try
+        {
+            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+                "Delete Page",
+                $"Are you sure you want to delete '{page.Name}'? This action cannot be undone.");
+
+            if (confirmed)
+            {
+                var response = await RBACService.DeletePageAsync(page.Id);
+                if (response.Success)
+                {
+                    await ShowSuccess("Page deleted successfully");
+                    await LoadPages();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to delete page");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error deleting page");
+            await ShowError($"Error deleting page: {ex.Message}");
+        }
+    }
+
+    private async Task ShowSuccess(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "success", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing success toast");
+        }
+    }
+
+    private async Task ShowError(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "error", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing error toast");
+        }
+    }
+
+    public class PageFormModel
+    {
+        [Required(ErrorMessage = "Name is required")]
+        [StringLength(100, ErrorMessage = "Name cannot exceed 100 characters")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(500, ErrorMessage = "Description cannot exceed 500 characters")]
+        public string? Description { get; set; }
+
+        [Required(ErrorMessage = "URL is required")]
+        [StringLength(200, ErrorMessage = "URL cannot exceed 200 characters")]
+        [RegularExpression(@"^/[\w/-]*$", ErrorMessage = "URL must start with / and contain only alphanumeric characters, hyphens, and forward slashes")]
+        public string Url { get; set; } = string.Empty;
+
+        [Range(1, int.MaxValue, ErrorMessage = "Display order must be greater than 0")]
+        public int DisplayOrder { get; set; } = 1;
+    }
+}

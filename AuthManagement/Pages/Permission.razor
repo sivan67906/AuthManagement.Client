@@ -1,0 +1,418 @@
+@page "/permission"
+@using AuthManagement.Models
+@using AuthManagement.Services
+@inject RBACService RBACService
+@inject PermissionService PermissionService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<Permission> Logger
+@attribute [Authorize]
+
+<PageTitle>Permission Management</PageTitle>
+
+<div class="container-fluid mt-4">
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="row mb-4">
+                <div class="col-12 d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">Permission Management</h4>
+                    @if (_canCreate)
+                    {
+                        <button class="btn btn-primary" @onclick="@(() => OpenOffcanvas(null))">
+                            <i class="bi bi-plus-lg me-2"></i>Add Permission
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-12">
+                    @if (_isLoading)
+                    {
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2">Loading permissions...</p>
+                        </div>
+                    }
+                    else if (_hasError)
+                    {
+                        <div class="alert alert-danger" role="alert">
+                            <i class="bi bi-exclamation-triangle me-2"></i>@_errorMessage
+                        </div>
+                    }
+                    else if (_permissions != null && _permissions.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover table-striped">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Description</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var permission in _permissions.OrderBy(p => p.Name))
+                                    {
+                                        <tr>
+                                            <td>
+                                                <strong>@permission.Name</strong>
+                                                @if (permission.IsActive)
+                                                {
+                                                    <span class="badge bg-success ms-2">Active</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary ms-2">Inactive</span>
+                                                }
+                                            </td>
+                                            <td>@(permission.Description ?? "-")</td>
+                                            <td class="text-end">
+                                                @if (_canView)
+                                                {
+                                                    <button class="btn btn-sm btn-info me-1"
+                                                            @onclick="@(() => OpenOffcanvas(permission, true))"
+                                                            title="View">
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                }
+                                                @if (_canEdit)
+                                                {
+                                                    <button class="btn btn-sm btn-primary me-1"
+                                                            @onclick="@(() => OpenOffcanvas(permission))"
+                                                            title="Edit">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                }
+                                                @if (_canDelete)
+                                                {
+                                                    <button class="btn btn-sm btn-danger"
+                                                            @onclick="@(() => DeletePermission(permission))"
+                                                            title="Delete">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-info" role="alert">
+                            <i class="bi bi-info-circle me-2"></i>No permissions found.
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Offcanvas for Add/Edit/View *@
+<div class="offcanvas offcanvas-end @(_isOffcanvasOpen ? "show" : "")"
+     tabindex="-1"
+     style="@(_isOffcanvasOpen ? "visibility: visible;" : "visibility: hidden;")">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title">
+            @if (_isViewMode)
+            {
+                <text>View Permission</text>
+            }
+            else if (_selectedPermission?.Id != Guid.Empty)
+            {
+                <text>Edit Permission</text>
+            }
+            else
+            {
+                <text>Add Permission</text>
+            }
+        </h5>
+        <button type="button" class="btn-close" @onclick="CloseOffcanvas"></button>
+    </div>
+    <div class="offcanvas-body">
+        <EditForm Model="@_permissionModel" OnValidSubmit="@HandleSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="name" class="form-label">Name <span class="text-danger">*</span></label>
+                <InputText id="name" class="form-control" @bind-Value="_permissionModel.Name" disabled="@_isViewMode" />
+                <ValidationMessage For="@(() => _permissionModel.Name)" />
+                <small class="form-text text-muted">Use a clear, descriptive name (e.g., View, Create, Edit, Delete)</small>
+            </div>
+
+            <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <InputTextArea id="description" class="form-control" rows="3"
+                               @bind-Value="_permissionModel.Description" disabled="@_isViewMode" />
+                <small class="form-text text-muted">Describe what this permission allows users to do</small>
+            </div>
+
+            @if (!_isViewMode)
+            {
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseOffcanvas">Cancel</button>
+                    <button type="submit" class="btn btn-primary" disabled="@_isSaving">
+                        @if (_isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                        }
+                        @(_selectedPermission?.Id != Guid.Empty ? "Update" : "Create")
+                    </button>
+                </div>
+            }
+        </EditForm>
+    </div>
+</div>
+
+@* Backdrop *@
+@if (_isOffcanvasOpen)
+{
+    <div class="offcanvas-backdrop fade show" @onclick="CloseOffcanvas"></div>
+}
+
+@code {
+    private List<PermissionDto> _permissions = new();
+    private PermissionDto? _selectedPermission;
+    private PermissionFormModel _permissionModel = new();
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+    private bool _isOffcanvasOpen = false;
+    private bool _isViewMode = false;
+    private bool _hasError = false;
+    private string _errorMessage = string.Empty;
+
+    // Permission flags
+    private bool _canView = false;
+    private bool _canCreate = false;
+    private bool _canEdit = false;
+    private bool _canDelete = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Logger.LogInformation("Permission management page initializing...");
+
+            // Check authentication
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (!authState.User.Identity?.IsAuthenticated ?? true)
+            {
+                Logger.LogWarning("User not authenticated, redirecting to login");
+                NavigationManager.NavigateTo("/login");
+                return;
+            }
+
+            // Get user permissions for this page
+            var permissions = await PermissionService.GetPagePermissionsAsync("Permission");
+            _canView = permissions.CanView;
+            _canCreate = permissions.CanAdd;
+            _canEdit = permissions.CanEdit;
+            _canDelete = permissions.CanDelete;
+
+            Logger.LogInformation("Permissions set - View: {View}, Create: {Create}, Edit: {Edit}, Delete: {Delete}",
+                _canView, _canCreate, _canEdit, _canDelete);
+
+            // Load permissions
+            await LoadPermissions();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error initializing Permission management page");
+            _hasError = true;
+            _errorMessage = $"Error initializing page: {ex.Message}";
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadPermissions()
+    {
+        _isLoading = true;
+        _hasError = false;
+
+        try
+        {
+            Logger.LogInformation("Loading permissions...");
+            var response = await RBACService.GetAllPermissionsAsync();
+
+            if (response.Success && response.Data != null)
+            {
+                _permissions = response.Data;
+                Logger.LogInformation("Loaded {Count} permissions", _permissions.Count);
+            }
+            else
+            {
+                _hasError = true;
+                _errorMessage = response.Message ?? "Failed to load permissions";
+                Logger.LogWarning("Failed to load permissions: {Message}", _errorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading permissions");
+            _hasError = true;
+            _errorMessage = $"Error loading permissions: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenOffcanvas(PermissionDto? permission, bool viewMode = false)
+    {
+        _selectedPermission = permission;
+        _isViewMode = viewMode;
+
+        if (permission != null)
+        {
+            _permissionModel = new PermissionFormModel
+            {
+                Name = permission.Name,
+                Description = permission.Description
+            };
+        }
+        else
+        {
+            _permissionModel = new PermissionFormModel();
+        }
+
+        _isOffcanvasOpen = true;
+    }
+
+    private void CloseOffcanvas()
+    {
+        _isOffcanvasOpen = false;
+        _selectedPermission = null;
+        _permissionModel = new PermissionFormModel();
+        _isViewMode = false;
+    }
+
+    private async Task HandleSubmit()
+    {
+        _isSaving = true;
+        try
+        {
+            if (_selectedPermission?.Id != Guid.Empty && _selectedPermission != null)
+            {
+                // Update
+                var updateRequest = new UpdatePermissionRequest
+                {
+                    Id = _selectedPermission.Id,
+                    Name = _permissionModel.Name,
+                    Description = _permissionModel.Description
+                };
+
+                var response = await RBACService.UpdatePermissionAsync(_selectedPermission.Id, updateRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("Permission updated successfully");
+                    await LoadPermissions();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to update permission");
+                }
+            }
+            else
+            {
+                // Create
+                var createRequest = new CreatePermissionRequest
+                {
+                    Name = _permissionModel.Name,
+                    Description = _permissionModel.Description
+                };
+
+                var response = await RBACService.CreatePermissionAsync(createRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("Permission created successfully");
+                    await LoadPermissions();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to create permission");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error saving permission");
+            await ShowError($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task DeletePermission(PermissionDto permission)
+    {
+        try
+        {
+            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+                "Delete Permission",
+                $"Are you sure you want to delete '{permission.Name}'? This action cannot be undone.");
+
+            if (confirmed)
+            {
+                var response = await RBACService.DeletePermissionAsync(permission.Id);
+                if (response.Success)
+                {
+                    await ShowSuccess("Permission deleted successfully");
+                    await LoadPermissions();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to delete permission");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error deleting permission");
+            await ShowError($"Error deleting permission: {ex.Message}");
+        }
+    }
+
+    private async Task ShowSuccess(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "success", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing success toast");
+        }
+    }
+
+    private async Task ShowError(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "error", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing error toast");
+        }
+    }
+
+    public class PermissionFormModel
+    {
+        [Required(ErrorMessage = "Name is required")]
+        [StringLength(100, ErrorMessage = "Name cannot exceed 100 characters")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(500, ErrorMessage = "Description cannot exceed 500 characters")]
+        public string? Description { get; set; }
+    }
+}

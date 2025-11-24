@@ -1,0 +1,563 @@
+@page "/userrolemapping"
+@using AuthManagement.Models
+@using AuthManagement.Services
+@inject RBACService RBACService
+@inject PermissionService PermissionService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<UserRoleMapping> Logger
+@attribute [Authorize]
+
+<PageTitle>User Role Mapping</PageTitle>
+
+<div class="container-fluid mt-4">
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="row mb-4">
+                <div class="col-12 d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">User Role Mapping</h4>
+                    @if (_canCreate)
+                    {
+                        <button class="btn btn-primary" @onclick="@(() => OpenOffcanvas(null))">
+                            <i class="bi bi-plus-lg me-2"></i>Add User Role Mapping
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-12">
+                    @if (_isLoading)
+                    {
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2">Loading user role mappings...</p>
+                        </div>
+                    }
+                    else if (_hasError)
+                    {
+                        <div class="alert alert-danger" role="alert">
+                            <i class="bi bi-exclamation-triangle me-2"></i>@_errorMessage
+                        </div>
+                    }
+                    else if (_mappings != null && _mappings.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover table-striped">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>User Name (Email)</th>
+                                        <th>Role Name</th>
+                                        <th>Department Name</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var mapping in _mappings)
+                                    {
+                                        <tr>
+                                            <td>@mapping.UserEmail</td>
+                                            <td>@mapping.RoleName</td>
+                                            <td>
+                                                @if (!string.IsNullOrEmpty(mapping.DepartmentName))
+                                                {
+                                                    <span class="badge bg-primary">@mapping.DepartmentName</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary">No Department</span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                @if (_canView)
+                                                {
+                                                    <button class="btn btn-sm btn-info me-1"
+                                                            @onclick="@(() => OpenOffcanvas(mapping, true))"
+                                                            title="View">
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                }
+                                                @if (_canEdit)
+                                                {
+                                                    <button class="btn btn-sm btn-primary me-1"
+                                                            @onclick="@(() => OpenOffcanvas(mapping))"
+                                                            title="Edit">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                }
+                                                @if (_canDelete)
+                                                {
+                                                    <button class="btn btn-sm btn-danger"
+                                                            @onclick="@(() => DeleteMapping(mapping))"
+                                                            title="Delete">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-info" role="alert">
+                            <i class="bi bi-info-circle me-2"></i>No user role mappings found.
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Offcanvas for Add/Edit/View *@
+<div class="offcanvas offcanvas-end @(_isOffcanvasOpen ? "show" : "")"
+     tabindex="-1"
+     style="@(_isOffcanvasOpen ? "visibility: visible;" : "visibility: hidden;")">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title">
+            @if (_isViewMode)
+            {
+                <text>View User Role Mapping</text>
+            }
+            else if (_selectedMapping?.Id != Guid.Empty)
+            {
+                <text>Edit User Role Mapping</text>
+            }
+            else
+            {
+                <text>Add User Role Mapping</text>
+            }
+        </h5>
+        <button type="button" class="btn-close" @onclick="CloseOffcanvas"></button>
+    </div>
+    <div class="offcanvas-body">
+        <EditForm Model="@_mappingModel" OnValidSubmit="@HandleSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="department" class="form-label">Department <span class="text-danger">*</span></label>
+                <select id="department" class="form-select" @bind="_mappingModel.DepartmentId" 
+                        @bind:after="OnDepartmentChanged" disabled="@_isViewMode">
+                    <option value="">Select Department</option>
+                    @foreach (var dept in _departments)
+                    {
+                        <option value="@dept.Id">@dept.Name</option>
+                    }
+                </select>
+                <ValidationMessage For="@(() => _mappingModel.DepartmentId)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="user" class="form-label">User <span class="text-danger">*</span></label>
+                <select id="user" class="form-select" @bind="_mappingModel.UserId" disabled="@_isViewMode">
+                    <option value="">Select User</option>
+                    @foreach (var user in _users)
+                    {
+                        <option value="@user.Id">@user.Email (@user.FirstName @user.LastName)</option>
+                    }
+                </select>
+                <ValidationMessage For="@(() => _mappingModel.UserId)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="role" class="form-label">Role <span class="text-danger">*</span></label>
+                <select id="role" class="form-select" @bind="_mappingModel.RoleId" disabled="@_isViewMode">
+                    <option value="">Select Role</option>
+                    @foreach (var role in _filteredRoles)
+                    {
+                        <option value="@role.Id">@role.Name</option>
+                    }
+                </select>
+                <ValidationMessage For="@(() => _mappingModel.RoleId)" />
+            </div>
+
+            @if (!_isViewMode)
+            {
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseOffcanvas">Cancel</button>
+                    <button type="submit" class="btn btn-primary" disabled="@_isSaving">
+                        @if (_isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                        }
+                        @(_selectedMapping?.Id != Guid.Empty ? "Update" : "Create")
+                    </button>
+                </div>
+            }
+        </EditForm>
+    </div>
+</div>
+
+@* Backdrop *@
+@if (_isOffcanvasOpen)
+{
+    <div class="offcanvas-backdrop fade show" @onclick="CloseOffcanvas"></div>
+}
+
+@code {
+    private List<UserRoleMappingDto> _mappings = new();
+    private List<DepartmentDto> _departments = new();
+    private List<RoleDto> _roles = new();
+    private List<RoleDto> _filteredRoles = new();
+    private List<UserDto> _users = new();
+    private UserRoleMappingDto? _selectedMapping;
+    private MappingFormModel _mappingModel = new();
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+    private bool _isOffcanvasOpen = false;
+    private bool _isViewMode = false;
+    private bool _hasError = false;
+    private string _errorMessage = string.Empty;
+
+    // Permission flags
+    private bool _canView = false;
+    private bool _canCreate = false;
+    private bool _canEdit = false;
+    private bool _canDelete = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Logger.LogInformation("UserRoleMapping page initializing...");
+
+            // Check authentication
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (!authState.User.Identity?.IsAuthenticated ?? true)
+            {
+                Logger.LogWarning("User not authenticated, redirecting to login");
+                NavigationManager.NavigateTo("/login");
+                return;
+            }
+
+            Logger.LogInformation("User authenticated: {Email}", authState.User.Identity?.Name);
+
+            // Get user permissions for this page
+            var permissions = await PermissionService.GetPagePermissionsAsync("UserRoleMapping");
+            _canView = permissions.CanView;
+            _canCreate = permissions.CanAdd;
+            _canEdit = permissions.CanEdit;
+            _canDelete = permissions.CanDelete;
+
+            Logger.LogInformation("Permissions set - View: {View}, Create: {Create}, Edit: {Edit}, Delete: {Delete}",
+                _canView, _canCreate, _canEdit, _canDelete);
+
+            // Load initial data
+            await LoadDepartments();
+            await LoadRoles();
+            await LoadUsers();
+            await LoadMappings();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error initializing UserRoleMapping page");
+            _hasError = true;
+            _errorMessage = $"Error initializing page: {ex.Message}";
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadDepartments()
+    {
+        try
+        {
+            var response = await RBACService.GetAllDepartmentsAsync();
+            if (response.Success && response.Data != null)
+            {
+                _departments = response.Data.Where(d => d.IsActive).ToList();
+                Logger.LogInformation("Loaded {Count} departments", _departments.Count);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading departments");
+        }
+    }
+
+    private async Task LoadRoles()
+    {
+        try
+        {
+            var response = await RBACService.GetAllRolesAsync();
+            if (response.Success && response.Data != null)
+            {
+                _roles = response.Data;
+                Logger.LogInformation("Loaded {Count} roles", _roles.Count);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading roles");
+        }
+    }
+
+    private async Task LoadUsers()
+    {
+        try
+        {
+            var response = await RBACService.GetAllUsersAsync();
+            if (response.Success && response.Data != null)
+            {
+                _users = response.Data.Where(u => u.IsActive).ToList();
+                Logger.LogInformation("Loaded {Count} users", _users.Count);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading users");
+        }
+    }
+
+    private async Task LoadMappings()
+    {
+        _isLoading = true;
+        _hasError = false;
+
+        try
+        {
+            Logger.LogInformation("Loading user role mappings...");
+            var response = await RBACService.GetAllUserRoleMappingsAsync();
+
+            if (response.Success && response.Data != null)
+            {
+                _mappings = response.Data;
+                Logger.LogInformation("Loaded {Count} mappings", _mappings.Count);
+            }
+            else
+            {
+                _hasError = true;
+                _errorMessage = response.Message ?? "Failed to load user role mappings";
+                Logger.LogWarning("Failed to load mappings: {Message}", _errorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading user role mappings");
+            _hasError = true;
+            _errorMessage = $"Error loading mappings: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OnDepartmentChanged()
+    {
+        if (string.IsNullOrEmpty(_mappingModel.DepartmentId))
+        {
+            _filteredRoles = new List<RoleDto>();
+        }
+        else
+        {
+            var departmentId = Guid.Parse(_mappingModel.DepartmentId);
+            _filteredRoles = _roles.Where(r => r.DepartmentId == departmentId).ToList();
+        }
+        
+        // Reset role selection when department changes
+        _mappingModel.RoleId = string.Empty;
+    }
+
+    private void OpenOffcanvas(UserRoleMappingDto? mapping, bool viewMode = false)
+    {
+        _selectedMapping = mapping;
+        _isViewMode = viewMode;
+
+        if (mapping != null)
+        {
+            _mappingModel = new MappingFormModel
+            {
+                UserId = mapping.UserId.ToString(),
+                RoleId = mapping.RoleId.ToString(),
+                DepartmentId = mapping.DepartmentId?.ToString() ?? ""
+            };
+            
+            // Load filtered roles for the selected department
+            if (!string.IsNullOrEmpty(_mappingModel.DepartmentId))
+            {
+                var departmentId = Guid.Parse(_mappingModel.DepartmentId);
+                _filteredRoles = _roles.Where(r => r.DepartmentId == departmentId).ToList();
+            }
+        }
+        else
+        {
+            _mappingModel = new MappingFormModel();
+            _filteredRoles = new List<RoleDto>();
+        }
+
+        _isOffcanvasOpen = true;
+    }
+
+    private void CloseOffcanvas()
+    {
+        _isOffcanvasOpen = false;
+        _selectedMapping = null;
+        _mappingModel = new MappingFormModel();
+        _filteredRoles = new List<RoleDto>();
+        _isViewMode = false;
+    }
+
+    private async Task HandleSubmit()
+    {
+        _isSaving = true;
+        try
+        {
+            if (string.IsNullOrEmpty(_mappingModel.DepartmentId))
+            {
+                await ShowError("Please select a department");
+                _isSaving = false;
+                return;
+            }
+
+            if (string.IsNullOrEmpty(_mappingModel.UserId))
+            {
+                await ShowError("Please select a user");
+                _isSaving = false;
+                return;
+            }
+
+            if (string.IsNullOrEmpty(_mappingModel.RoleId))
+            {
+                await ShowError("Please select a role");
+                _isSaving = false;
+                return;
+            }
+
+            var userId = Guid.Parse(_mappingModel.UserId);
+            var roleId = Guid.Parse(_mappingModel.RoleId);
+            var departmentId = Guid.Parse(_mappingModel.DepartmentId);
+
+            // Get current user email for AssignedByEmail
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var currentUserEmail = authState.User.Identity?.Name ?? "";
+
+            if (_selectedMapping?.Id != Guid.Empty && _selectedMapping != null)
+            {
+                // Update
+                var updateRequest = new UpdateUserRoleMappingRequest
+                {
+                    Id = _selectedMapping.Id,
+                    UserId = userId,
+                    RoleId = roleId,
+                    DepartmentId = departmentId,
+                    AssignedByEmail = currentUserEmail
+                };
+
+                var response = await RBACService.UpdateUserRoleMappingAsync(_selectedMapping.Id, updateRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("User role mapping updated successfully");
+                    await LoadMappings();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to update user role mapping");
+                }
+            }
+            else
+            {
+                // Create
+                var createRequest = new CreateUserRoleMappingRequest
+                {
+                    UserId = userId,
+                    RoleId = roleId,
+                    DepartmentId = departmentId,
+                    AssignedByEmail = currentUserEmail
+                };
+
+                var response = await RBACService.CreateUserRoleMappingAsync(createRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("User role mapping created successfully");
+                    await LoadMappings();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to create user role mapping");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error saving user role mapping");
+            await ShowError($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task DeleteMapping(UserRoleMappingDto mapping)
+    {
+        try
+        {
+            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+                "Delete User Role Mapping",
+                $"Are you sure you want to delete the mapping for user '{mapping.UserEmail}' with role '{mapping.RoleName}'? This action cannot be undone.");
+
+            if (confirmed)
+            {
+                var response = await RBACService.DeleteUserRoleMappingAsync(mapping.Id);
+                if (response.Success)
+                {
+                    await ShowSuccess("User role mapping deleted successfully");
+                    await LoadMappings();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to delete user role mapping");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error deleting user role mapping");
+            await ShowError($"Error deleting user role mapping: {ex.Message}");
+        }
+    }
+
+    private async Task ShowSuccess(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "success", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing success toast");
+        }
+    }
+
+    private async Task ShowError(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "error", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing error toast");
+        }
+    }
+
+    public class MappingFormModel
+    {
+        [Required(ErrorMessage = "Department is required")]
+        public string DepartmentId { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "User is required")]
+        public string UserId { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Role is required")]
+        public string RoleId { get; set; } = string.Empty;
+    }
+}

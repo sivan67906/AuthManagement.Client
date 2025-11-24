@@ -1,0 +1,32 @@
+@page "/"
+@using Microsoft.AspNetCore.Components.Authorization
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+<AuthorizeView>
+    <Authorized>
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h3 class="card-title">Welcome back!</h3>
+                <p class="card-text">
+                    You are signed in. Use the navigation bar to manage your profile, change your password,
+                    configure two‑factor authentication, or manage your addresses.
+                </p>
+            </div>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        @* Redirect to login page for unauthenticated users *@
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated != true)
+        {
+            Navigation.NavigateTo("/login", replace: true);
+        }
+    }
+}

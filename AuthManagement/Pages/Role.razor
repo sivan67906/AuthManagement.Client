@@ -1,0 +1,469 @@
+@page "/role"
+@using AuthManagement.Models
+@using AuthManagement.Services
+@inject RBACService RBACService
+@inject PermissionService PermissionService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<Role> Logger
+@attribute [Authorize]
+
+<PageTitle>Role Management</PageTitle>
+
+<div class="container-fluid mt-4">
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="row mb-4">
+                <div class="col-12 d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">Role Management</h4>
+                    @if (_canCreate)
+                    {
+                        <button class="btn btn-primary" @onclick="@(() => OpenOffcanvas(null))">
+                            <i class="bi bi-plus-lg me-2"></i>Add Role
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-12">
+                    @if (_isLoading)
+                    {
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2">Loading roles...</p>
+                        </div>
+                    }
+                    else if (_hasError)
+                    {
+                        <div class="alert alert-danger" role="alert">
+                            <i class="bi bi-exclamation-triangle me-2"></i>@_errorMessage
+                        </div>
+                    }
+                    else if (_roles != null && _roles.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover table-striped">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Department</th>
+                                        <th>Name</th>
+                                        <th>Description</th>
+                                        <th>Created At</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var role in _roles)
+                                    {
+                                        <tr>
+                                            <td>
+                                                @if (!string.IsNullOrEmpty(role.DepartmentName))
+                                                {
+                                                    <span class="badge bg-primary">@role.DepartmentName</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary">No Department</span>
+                                                }
+                                            </td>
+                                            <td>@role.Name</td>
+                                            <td>@(role.Description ?? "-")</td>
+                                            <td>@role.CreatedAt.ToString("MMM dd, yyyy")</td>
+                                            <td class="text-end">
+                                                @if (_canView)
+                                                {
+                                                    <button class="btn btn-sm btn-info me-1"
+                                                            @onclick="@(() => OpenOffcanvas(role, true))"
+                                                            title="View">
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                }
+                                                @if (_canEdit)
+                                                {
+                                                    <button class="btn btn-sm btn-primary me-1"
+                                                            @onclick="@(() => OpenOffcanvas(role))"
+                                                            title="Edit">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                }
+                                                @if (_canDelete)
+                                                {
+                                                    <button class="btn btn-sm btn-danger"
+                                                            @onclick="@(() => DeleteRole(role))"
+                                                            title="Delete">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-info" role="alert">
+                            <i class="bi bi-info-circle me-2"></i>No roles found.
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Offcanvas for Add/Edit/View *@
+<div class="offcanvas offcanvas-end @(_isOffcanvasOpen ? "show" : "")"
+     tabindex="-1"
+     style="@(_isOffcanvasOpen ? "visibility: visible;" : "visibility: hidden;")">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title">
+            @if (_isViewMode)
+            {
+                <text>View Role</text>
+            }
+            else if (_selectedRole?.Id != Guid.Empty)
+            {
+                <text>Edit Role</text>
+            }
+            else
+            {
+                <text>Add Role</text>
+            }
+        </h5>
+        <button type="button" class="btn-close" @onclick="CloseOffcanvas"></button>
+    </div>
+    <div class="offcanvas-body">
+        <EditForm Model="@_roleModel" OnValidSubmit="@HandleSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="department" class="form-label">Department <span class="text-danger">*</span></label>
+                <select id="department" class="form-select" @bind="_roleModel.DepartmentId" disabled="@_isViewMode">
+                    <option value="">Select Department</option>
+                    @foreach (var dept in _departments)
+                    {
+                        <option value="@dept.Id">@dept.Name</option>
+                    }
+                </select>
+                <ValidationMessage For="@(() => _roleModel.DepartmentId)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="name" class="form-label">Name <span class="text-danger">*</span></label>
+                <InputText id="name" class="form-control" @bind-Value="_roleModel.Name" disabled="@_isViewMode" />
+                <ValidationMessage For="@(() => _roleModel.Name)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <InputTextArea id="description" class="form-control" rows="3"
+                               @bind-Value="_roleModel.Description" disabled="@_isViewMode" />
+            </div>
+
+            @if (!_isViewMode)
+            {
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseOffcanvas">Cancel</button>
+                    <button type="submit" class="btn btn-primary" disabled="@_isSaving">
+                        @if (_isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                        }
+                        @(_selectedRole?.Id != Guid.Empty ? "Update" : "Create")
+                    </button>
+                </div>
+            }
+        </EditForm>
+    </div>
+</div>
+
+@* Backdrop *@
+@if (_isOffcanvasOpen)
+{
+    <div class="offcanvas-backdrop fade show" @onclick="CloseOffcanvas"></div>
+}
+
+@code {
+    private List<RoleDto> _roles = new();
+    private List<DepartmentDto> _departments = new();
+    private RoleDto? _selectedRole;
+    private RoleFormModel _roleModel = new();
+    private bool _isLoading = true;
+    private bool _isSaving = false;
+    private bool _isOffcanvasOpen = false;
+    private bool _isViewMode = false;
+    private bool _hasError = false;
+    private string _errorMessage = string.Empty;
+
+    // Permission flags
+    private bool _canView = false;
+    private bool _canCreate = false;
+    private bool _canEdit = false;
+    private bool _canDelete = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Logger.LogInformation("Role page initializing...");
+
+            // Check authentication
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (!authState.User.Identity?.IsAuthenticated ?? true)
+            {
+                Logger.LogWarning("User not authenticated, redirecting to login");
+                NavigationManager.NavigateTo("/login");
+                return;
+            }
+
+            var userEmail = authState.User.FindFirst("email")?.Value;
+            Logger.LogInformation("User authenticated: {Email}", userEmail);
+
+            // Get user permissions for this page
+            var permissions = await PermissionService.GetPagePermissionsAsync("Role");
+            _canView = permissions.CanView;
+            _canCreate = permissions.CanAdd;
+            _canEdit = permissions.CanEdit;
+            _canDelete = permissions.CanDelete;
+
+            Logger.LogInformation("Permissions set - View: {View}, Create: {Create}, Edit: {Edit}, Delete: {Delete}",
+                _canView, _canCreate, _canEdit, _canDelete);
+
+            // Load departments and roles
+            await LoadDepartments();
+            await LoadRoles();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error initializing Role page");
+            _hasError = true;
+            _errorMessage = $"Error initializing page: {ex.Message}";
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadDepartments()
+    {
+        try
+        {
+            Logger.LogInformation("Loading departments...");
+            var response = await RBACService.GetAllDepartmentsAsync();
+            if (response.Success && response.Data != null)
+            {
+                _departments = response.Data.Where(d => d.IsActive).ToList();
+                Logger.LogInformation("Loaded {Count} departments", _departments.Count);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading departments");
+        }
+    }
+
+    private async Task LoadRoles()
+    {
+        _isLoading = true;
+        _hasError = false;
+
+        try
+        {
+            Logger.LogInformation("Loading roles...");
+            var response = await RBACService.GetAllRolesAsync();
+
+            if (response.Success && response.Data != null)
+            {
+                _roles = response.Data;
+                Logger.LogInformation("Loaded {Count} roles", _roles.Count);
+            }
+            else
+            {
+                _hasError = true;
+                _errorMessage = response.Message ?? "Failed to load roles";
+                Logger.LogWarning("Failed to load roles: {Message}", _errorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading roles");
+            _hasError = true;
+            _errorMessage = $"Error loading roles: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenOffcanvas(RoleDto? role, bool viewMode = false)
+    {
+        _selectedRole = role;
+        _isViewMode = viewMode;
+
+        if (role != null)
+        {
+            _roleModel = new RoleFormModel
+            {
+                Name = role.Name,
+                Description = role.Description,
+                DepartmentId = role.DepartmentId?.ToString() ?? ""
+            };
+        }
+        else
+        {
+            _roleModel = new RoleFormModel();
+        }
+
+        _isOffcanvasOpen = true;
+    }
+
+    private void CloseOffcanvas()
+    {
+        _isOffcanvasOpen = false;
+        _selectedRole = null;
+        _roleModel = new RoleFormModel();
+        _isViewMode = false;
+    }
+
+    private async Task HandleSubmit()
+    {
+        _isSaving = true;
+        try
+        {
+            if (string.IsNullOrEmpty(_roleModel.DepartmentId))
+            {
+                await ShowError("Please select a department");
+                _isSaving = false;
+                return;
+            }
+
+            var departmentId = Guid.Parse(_roleModel.DepartmentId);
+
+            if (_selectedRole?.Id != Guid.Empty && _selectedRole != null)
+            {
+                // Update
+                var updateRequest = new UpdateRoleRequest
+                {
+                    RoleId = _selectedRole.Id,
+                    Name = _roleModel.Name,
+                    Description = _roleModel.Description,
+                    DepartmentId = departmentId
+                };
+
+                var response = await RBACService.UpdateRoleAsync(_selectedRole.Id, updateRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("Role updated successfully");
+                    await LoadRoles();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to update role");
+                }
+            }
+            else
+            {
+                // Create
+                var createRequest = new CreateRoleRequest
+                {
+                    Name = _roleModel.Name,
+                    Description = _roleModel.Description,
+                    DepartmentId = departmentId
+                };
+
+                var response = await RBACService.CreateRoleAsync(createRequest);
+                if (response.Success)
+                {
+                    await ShowSuccess("Role created successfully");
+                    await LoadRoles();
+                    CloseOffcanvas();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to create role");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error saving role");
+            await ShowError($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task DeleteRole(RoleDto role)
+    {
+        try
+        {
+            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+                "Delete Role",
+                $"Are you sure you want to delete '{role.Name}'? This action cannot be undone.");
+
+            if (confirmed)
+            {
+                var response = await RBACService.DeleteRoleAsync(role.Id);
+                if (response.Success)
+                {
+                    await ShowSuccess("Role deleted successfully");
+                    await LoadRoles();
+                }
+                else
+                {
+                    await ShowError(response.Message ?? "Failed to delete role");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error deleting role");
+            await ShowError($"Error deleting role: {ex.Message}");
+        }
+    }
+
+    private async Task ShowSuccess(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "success", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing success toast");
+        }
+    }
+
+    private async Task ShowError(string message)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("showToast", "error", message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error showing error toast");
+        }
+    }
+
+    public class RoleFormModel
+    {
+        [Required(ErrorMessage = "Department is required")]
+        public string DepartmentId { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Name is required")]
+        [StringLength(100, ErrorMessage = "Name cannot exceed 100 characters")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(500, ErrorMessage = "Description cannot exceed 500 characters")]
+        public string? Description { get; set; }
+    }
+}

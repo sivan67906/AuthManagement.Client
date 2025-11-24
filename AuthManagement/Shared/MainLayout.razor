@@ -1,0 +1,454 @@
+@inherits LayoutComponentBase
+@inject NavigationService NavService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<MainLayout> Logger
+@implements IDisposable
+
+<div class="app-container">
+    <!-- Left Sidebar -->
+    <aside class="sidebar @(_sidebarCollapsed ? "collapsed" : "")">
+        <div class="sidebar-header">
+            <div class="logo-container">
+                <i class="bi bi-hexagon-fill logo-icon"></i>
+                <span class="logo-text">Auth System</span>
+
+                <ToastContainer />
+                <ConfirmDialog />
+            </div>
+            <button class="sidebar-toggle" @onclick="ToggleSidebar">
+                <i class="bi @(_sidebarCollapsed ? "bi-chevron-right" : "bi-chevron-left")"></i>
+            </button>
+
+            <ToastContainer />
+            <ConfirmDialog />
+        </div>
+
+        <nav class="sidebar-nav">
+            <AuthorizeView>
+                <Authorized>
+                    @if (_isLoadingNav)
+                    {
+                        <div class="nav-loading">
+                            <div class="spinner-border spinner-border-sm text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+
+                                <ToastContainer />
+                                <ConfirmDialog />
+                            </div>
+                            <span class="loading-text">Loading navigation...</span>
+
+                            <ToastContainer />
+                            <ConfirmDialog />
+                        </div>
+                    }
+                    else if (NavService.IsLoaded && NavService.NavigationTree.Any())
+                    {
+                        <div class="nav-section">
+
+                            <ToastContainer />
+                            <ConfirmDialog />
+                            <div class="nav-section-title">MAIN</div>
+                            @foreach (var mainMenu in NavService.NavigationTree)
+                            {
+                                <div class="nav-item-group">
+                                    @if (mainMenu.Children.Any())
+                                    {
+                                        <!-- Menu with children (can be submenus or pages) -->
+                                        <div class="nav-item expandable @(IsMenuExpanded(mainMenu.Id) ? "expanded" : "")"
+                                             @onclick="() => ToggleMenu(mainMenu.Id)">
+                                            <div class="nav-item-content">
+                                                <i class="@GetIconClass(mainMenu.Icon) nav-icon"></i>
+                                                <span class="nav-text">@mainMenu.Title</span>
+                                                @if (GetMenuPageCount(mainMenu) > 0)
+                                                {
+                                                    <span class="nav-badge">@GetMenuPageCount(mainMenu)</span>
+                                                }
+                                                <i class="bi bi-chevron-down nav-arrow"></i>
+
+                                                <ToastContainer />
+                                                <ConfirmDialog />
+                                            </div>
+
+                                            <ToastContainer />
+                                            <ConfirmDialog />
+                                        </div>
+
+                                        @if (IsMenuExpanded(mainMenu.Id))
+                                        {
+                                            <div class="nav-submenu">
+                                                @foreach (var child in mainMenu.Children)
+                                                {
+                                                    @if (!string.IsNullOrEmpty(child.Url))
+                                                    {
+                                                        <!-- Direct page under main menu -->
+                                                        <a class="nav-subitem @(IsActivePage(child.Url) ? "active" : "")"
+                                                           href="@child.Url"
+                                                           @onclick="() => NavigateToPage(child.Url)"
+                                                           @onclick:preventDefault="true">
+                                                            <i class="bi bi-circle nav-bullet"></i>
+                                                            <span class="nav-text">@child.Title</span>
+                                                        </a>
+                                                    }
+                                                    else if (child.Children.Any())
+                                                    {
+                                                        <!-- Submenu with pages -->
+                                                        <div class="nav-subitem expandable @(IsMenuExpanded(child.Id) ? "expanded" : "")"
+                                                             @onclick="() => ToggleMenu(child.Id)">
+                                                            <div class="nav-subitem-content">
+                                                                <i class="bi bi-circle nav-bullet"></i>
+                                                                <span class="nav-text">@child.Title</span>
+                                                                <i class="bi bi-chevron-down nav-arrow-sm"></i>
+
+                                                                <ToastContainer />
+                                                                <ConfirmDialog />
+                                                            </div>
+
+                                                            <ToastContainer />
+                                                            <ConfirmDialog />
+                                                        </div>
+
+                                                        @if (IsMenuExpanded(child.Id))
+                                                        {
+                                                            <div class="nav-pages">
+                                                                @foreach (var pageItem in child.Children)
+                                                                {
+                                                                    <a class="nav-page @(IsActivePage(pageItem.Url) ? "active" : "")"
+                                                                       href="@pageItem.Url"
+                                                                       @onclick="() => NavigateToPage(pageItem.Url)"
+                                                                       @onclick:preventDefault="true">
+                                                                        <i class="bi bi-circle-fill nav-page-bullet"></i>
+                                                                        <span class="nav-text">@pageItem.Title</span>
+                                                                    </a>
+                                                                }
+
+                                                                <ToastContainer />
+                                                                <ConfirmDialog />
+                                                            </div>
+                                                        }
+                                                    }
+                                                }
+
+                                                <ToastContainer />
+                                                <ConfirmDialog />
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <!-- Menu with no children - should not happen but handle gracefully -->
+                                        <div class="nav-item">
+                                            <div class="nav-item-content">
+                                                <i class="@GetIconClass(mainMenu.Icon) nav-icon"></i>
+                                                <span class="nav-text">@mainMenu.Title</span>
+
+                                                <ToastContainer />
+                                                <ConfirmDialog />
+                                            </div>
+                                        </div>
+                                    }
+
+                                    <ToastContainer />
+                                    <ConfirmDialog />
+                                </div>
+                            }
+
+                            <ToastContainer />
+                            <ConfirmDialog />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="nav-error">
+                            <i class="bi bi-exclamation-triangle text-danger"></i>
+                            <span>Failed to load navigation</span>
+                            <button class="btn btn-sm btn-primary mt-2" @onclick="RetryLoadNavigation">
+                                Retry
+                            </button>
+
+                            <ToastContainer />
+                            <ConfirmDialog />
+                        </div>
+                    }
+                </Authorized>
+                <NotAuthorized>
+                    <div class="nav-section">
+                        <div class="nav-item-group">
+                            <a class="nav-item" href="/login">
+                                <div class="nav-item-content">
+                                    <i class="bi bi-box-arrow-in-right nav-icon"></i>
+                                    <span class="nav-text">Login</span>
+
+                                    <ToastContainer />
+                                    <ConfirmDialog />
+                                </div>
+                            </a>
+                            <a class="nav-item" href="/register">
+                                <div class="nav-item-content">
+                                    <i class="bi bi-person-plus nav-icon"></i>
+                                    <span class="nav-text">Register</span>
+
+                                    <ToastContainer />
+                                    <ConfirmDialog />
+                                </div>
+                            </a>
+
+                            <ToastContainer />
+                            <ConfirmDialog />
+                        </div>
+
+                        <ToastContainer />
+                        <ConfirmDialog />
+                    </div>
+                </NotAuthorized>
+            </AuthorizeView>
+        </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Top Header -->
+        <header class="top-header">
+            <div class="header-left">
+                <h4 class="page-title">Auth Management System</h4>
+
+                <ToastContainer />
+                <ConfirmDialog />
+            </div>
+            <div class="header-right">
+                <AuthorizeView>
+                    <Authorized>
+                        <div class="dropdown">
+                            <button class="btn btn-link dropdown-toggle user-menu" type="button" data-bs-toggle="dropdown">
+                                <i class="bi bi-person-circle"></i>
+                                <span>@context.User.Identity?.Name</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li>
+                                    <a class="dropdown-item" href="/profile">
+                                        <i class="bi bi-person"></i> Profile
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" href="/two-factor">
+                                        <i class="bi bi-shield-lock"></i> Two-Factor
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <a class="dropdown-item" href="/logout">
+                                        <i class="bi bi-box-arrow-right"></i> Logout
+                                    </a>
+                                </li>
+                            </ul>
+
+                            <ToastContainer />
+                            <ConfirmDialog />
+                        </div>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/login" class="btn btn-primary btn-sm">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> Login
+                        </a>
+                    </NotAuthorized>
+                </AuthorizeView>
+
+                <ToastContainer />
+                <ConfirmDialog />
+            </div>
+        </header>
+
+        <!-- Page Content -->
+        <main class="page-content">
+            <div class="container-fluid">
+                @Body
+
+                <ToastContainer />
+                <ConfirmDialog />
+            </div>
+        </main>
+
+        <ToastContainer />
+        <ConfirmDialog />
+    </div>
+
+    <ToastContainer />
+    <ConfirmDialog />
+</div>
+
+@code {
+    private bool _sidebarCollapsed = false;
+    private bool _isLoadingNav = false;
+    private bool _isDisposed = false;
+    private System.Diagnostics.Stopwatch _layoutStopwatch = new();
+    private bool _lastAuthState = false;
+    private DateTime _lastNavigationLoadAttempt = DateTime.MinValue;
+    private readonly TimeSpan _minimumLoadInterval = TimeSpan.FromMilliseconds(500);
+    private SemaphoreSlim _loadSemaphore = new SemaphoreSlim(1, 1);
+    private HashSet<Guid> _expandedMenus = new HashSet<Guid>();
+
+    protected override void OnInitialized()
+    {
+        _layoutStopwatch = System.Diagnostics.Stopwatch.StartNew();
+        AuthStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        NavService.OnNavigationChanged += OnNavigationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadNavigationIfAuthenticatedAsync();
+        }
+    }
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> task)
+    {
+        if (_isDisposed) return;
+
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                var authState = await task;
+                var isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
+
+                if (isAuthenticated != _lastAuthState)
+                {
+                    _lastAuthState = isAuthenticated;
+
+                    if (isAuthenticated)
+                    {
+                        await LoadNavigationIfAuthenticatedAsync();
+                    }
+                    else
+                    {
+                        NavService.ClearNavigation();
+                        _isLoadingNav = false;
+                        StateHasChanged();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Error in auth state changed handler");
+            }
+        });
+    }
+
+    private async Task LoadNavigationIfAuthenticatedAsync()
+    {
+        if (_isDisposed) return;
+
+        var timeSinceLastAttempt = DateTime.UtcNow - _lastNavigationLoadAttempt;
+        if (timeSinceLastAttempt < _minimumLoadInterval) return;
+
+        if (!await _loadSemaphore.WaitAsync(0)) return;
+
+        try
+        {
+            _lastNavigationLoadAttempt = DateTime.UtcNow;
+
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
+
+            if (isAuthenticated)
+            {
+                var authProvider = (JwtAuthenticationStateProvider)AuthStateProvider;
+                var token = await authProvider.GetTokenAsync();
+
+                if (!string.IsNullOrWhiteSpace(token) && !NavService.IsLoaded)
+                {
+                    _isLoadingNav = true;
+                    StateHasChanged();
+
+                    var loadSuccess = await NavService.LoadNavigationAsync();
+
+                    _isLoadingNav = false;
+
+                    if (loadSuccess && NavService.NavigationTree.Any())
+                    {
+                        _expandedMenus.Add(NavService.NavigationTree.First().Id);
+                    }
+
+                    StateHasChanged();
+                }
+            }
+        }
+        finally
+        {
+            _loadSemaphore.Release();
+        }
+    }
+
+    private async Task RetryLoadNavigation()
+    {
+        NavService.ClearNavigation();
+        _lastNavigationLoadAttempt = DateTime.MinValue;
+        await LoadNavigationIfAuthenticatedAsync();
+    }
+
+    private void OnNavigationChanged()
+    {
+        if (_isDisposed) return;
+        StateHasChanged();
+    }
+
+    private void ToggleSidebar() => _sidebarCollapsed = !_sidebarCollapsed;
+
+    private void ToggleMenu(Guid menuId)
+    {
+        if (_expandedMenus.Contains(menuId))
+            _expandedMenus.Remove(menuId);
+        else
+            _expandedMenus.Add(menuId);
+    }
+
+    private bool IsMenuExpanded(Guid menuId) => _expandedMenus.Contains(menuId);
+
+    private bool IsActivePage(string? url)
+    {
+        if (string.IsNullOrEmpty(url)) return false;
+        var currentPath = new Uri(Navigation.Uri).AbsolutePath;
+        return currentPath.Equals(url, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private int GetMenuPageCount(NavigationTreeNode menu)
+    {
+        int count = 0;
+        foreach (var child in menu.Children)
+        {
+            if (!string.IsNullOrEmpty(child.Url)) count++;
+            count += GetMenuPageCount(child);
+        }
+        return count;
+    }
+
+    private string GetIconClass(string? icon)
+    {
+        if (string.IsNullOrEmpty(icon)) return "bi bi-circle";
+        if (icon.Contains("Folder")) return "bi bi-folder";
+        if (icon.Contains("Dashboard")) return "bi bi-speedometer2";
+        if (icon.Contains("Person")) return "bi bi-people";
+        if (icon.Contains("Security")) return "bi bi-shield-lock";
+        if (icon.Contains("Settings")) return "bi bi-gear";
+        if (icon.Contains("Description")) return "bi bi-file-text";
+        return "bi bi-circle";
+    }
+
+    private void NavigateToPage(string? url)
+    {
+        if (!string.IsNullOrEmpty(url))
+        {
+            Navigation.NavigateTo(url);
+        }
+    }
+
+    public void Dispose()
+    {
+        _isDisposed = true;
+        AuthStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+        NavService.OnNavigationChanged -= OnNavigationChanged;
+        _loadSemaphore?.Dispose();
+    }
+}

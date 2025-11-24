@@ -1,0 +1,287 @@
+@using AuthManagement.Services
+@using AuthManagement.Models
+@inject MenuService MenuService
+@inject NavigationManager NavigationManager
+@inject ILogger<DynamicNavMenu> Logger
+
+<div class="nav-menu">
+    @if (isLoading)
+    {
+        <div class="loading-spinner">
+            <p>Loading menus...</p>
+        </div>
+    }
+    else if (menus.Any())
+    {
+        <ul class="nav flex-column">
+            @foreach (var menu in menus)
+            {
+                <li class="nav-item">
+                    @* If menu has children (pages or submenus), make it expandable *@
+                    @if (menu.SubMenus.Any() || menu.Pages.Any())
+                    {
+                        <div class="nav-link menu-item" @onclick="() => ToggleMenu(menu.Id)" @onclick:preventDefault="true" @onclick:stopPropagation="true">
+                            @if (!string.IsNullOrEmpty(menu.Icon))
+                            {
+                                <span class="icon">@menu.Icon</span>
+                            }
+                            <span class="menu-text">@menu.Name</span>
+                            <span class="toggle-icon">@(expandedMenus.Contains(menu.Id) ? "▼" : "▶")</span>
+                        </div>
+
+                        @if (expandedMenus.Contains(menu.Id))
+                        {
+                            <ul class="submenu">
+                                @* First, show pages directly under this menu *@
+                                @foreach (var pageItem in menu.Pages.OrderBy(p => p.DisplayOrder))
+                                {
+                                    <li class="submenu-item">
+                                        <a class="page-link @(IsPageActive(pageItem.Url) ? "active" : "")"
+                                           href="@pageItem.Url">
+                                            @pageItem.Name
+                                        </a>
+                                    </li>
+                                }
+
+                                @* Then, show submenus *@
+                                @foreach (var submenu in menu.SubMenus)
+                                {
+                                    <li class="submenu-item">
+                                        @if (submenu.Pages.Any())
+                                        {
+                                            <div class="submenu-link" @onclick="() => ToggleSubmenu(submenu.Id)" @onclick:preventDefault="true" @onclick:stopPropagation="true">
+                                                <span class="submenu-text">@submenu.Name</span>
+                                                <span class="toggle-icon">@(expandedMenus.Contains(submenu.Id) ? "▼" : "▶")</span>
+                                            </div>
+
+                                            @if (expandedMenus.Contains(submenu.Id))
+                                            {
+                                                <ul class="pages-list">
+                                                    @foreach (var pageItem in submenu.Pages.OrderBy(p => p.DisplayOrder))
+                                                    {
+                                                        <li class="page-item">
+                                                            <a class="page-link @(IsPageActive(pageItem.Url) ? "active" : "")"
+                                                               href="@pageItem.Url">
+                                                                @pageItem.Name
+                                                            </a>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <div class="submenu-link">@submenu.Name</div>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    }
+                    @* If menu has no children, make it a simple link *@
+                    else
+                    {
+                        <div class="nav-link">
+                            @if (!string.IsNullOrEmpty(menu.Icon))
+                            {
+                                <span class="icon">@menu.Icon</span>
+                            }
+                            <span class="menu-text">@menu.Name</span>
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <div class="no-menu-message">
+            <p>No menus available for your role.</p>
+        </div>
+    }
+</div>
+
+@code {
+    private List<MenuItemModel> menus = new();
+    private HashSet<Guid> expandedMenus = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMenusAsync();
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private async Task LoadMenusAsync()
+    {
+        try
+        {
+            isLoading = true;
+            menus = await MenuService.GetUserMenusAsync();
+
+            Logger.LogInformation("Loaded {Count} menus", menus.Count);
+
+            // Auto-expand first level menus
+            foreach (var menu in menus)
+            {
+                expandedMenus.Add(menu.Id);
+                Logger.LogInformation("Menu: {Name}, Pages: {PageCount}, SubMenus: {SubMenuCount}",
+                    menu.Name, menu.Pages.Count, menu.SubMenus.Count);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading menus");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ToggleMenu(Guid menuId)
+    {
+        if (expandedMenus.Contains(menuId))
+        {
+            expandedMenus.Remove(menuId);
+        }
+        else
+        {
+            expandedMenus.Add(menuId);
+        }
+        StateHasChanged();
+    }
+
+    private void ToggleSubmenu(Guid submenuId)
+    {
+        if (expandedMenus.Contains(submenuId))
+        {
+            expandedMenus.Remove(submenuId);
+        }
+        else
+        {
+            expandedMenus.Add(submenuId);
+        }
+        StateHasChanged();
+    }
+
+    private bool IsPageActive(string pageUrl)
+    {
+        if (string.IsNullOrEmpty(pageUrl)) return false;
+        var currentPath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        return currentPath.Equals(pageUrl.TrimStart('/'), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}
+
+<style>
+    .nav-menu {
+        width: 100%;
+        padding: 1rem 0;
+    }
+
+    .loading-spinner, .no-menu-message {
+        padding: 1rem;
+        text-align: center;
+        color: #6c757d;
+    }
+
+    .nav {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+    }
+
+    .nav-item {
+        margin-bottom: 0.25rem;
+    }
+
+    .nav-link, .submenu-link, .page-link {
+        display: flex;
+        align-items: center;
+        padding: 0.75rem 1rem;
+        color: #333;
+        text-decoration: none;
+        cursor: pointer;
+        border-radius: 0.25rem;
+        transition: background-color 0.2s;
+    }
+
+        .nav-link:hover, .submenu-link:hover, .page-link:hover {
+            background-color: #f8f9fa;
+        }
+
+    .menu-item {
+        font-weight: 600;
+        background-color: #e9ecef;
+    }
+
+        .menu-item:hover {
+            background-color: #dee2e6;
+        }
+
+    .icon {
+        margin-right: 0.5rem;
+        font-size: 1.2rem;
+    }
+
+    .menu-text, .submenu-text {
+        flex: 1;
+    }
+
+    .toggle-icon {
+        margin-left: auto;
+        font-size: 0.8rem;
+        color: #6c757d;
+    }
+
+    .submenu {
+        list-style: none;
+        padding-left: 1rem;
+        margin: 0.25rem 0;
+        border-left: 2px solid #dee2e6;
+    }
+
+    .submenu-item {
+        margin-bottom: 0.25rem;
+    }
+
+    .submenu-link {
+        font-weight: 500;
+        background-color: #f8f9fa;
+        padding: 0.5rem 0.75rem;
+    }
+
+    .pages-list {
+        list-style: none;
+        padding-left: 1rem;
+        margin: 0.25rem 0;
+    }
+
+    .page-item {
+        margin-bottom: 0.125rem;
+    }
+
+    .page-link {
+        padding: 0.5rem 0.75rem;
+        font-size: 0.9rem;
+    }
+
+        .page-link.active {
+            background-color: #007bff;
+            color: white;
+        }
+
+            .page-link.active:hover {
+                background-color: #0056b3;
+            }
+</style>

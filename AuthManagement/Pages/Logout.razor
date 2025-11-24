@@ -1,0 +1,33 @@
+@page "/logout"
+@using AuthManagement.Services
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject JwtAuthenticationStateProvider AuthProvider
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<h3>Logging out...</h3>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var token = await AuthProvider.GetTokenAsync();
+        if (!string.IsNullOrEmpty(token))
+        {
+            Http.DefaultRequestHeaders.Authorization =
+                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        }
+
+        try
+        {
+            await Http.PostAsync("/auth/logout", null);
+        }
+        catch
+        {
+            // ignore network errors
+        }
+
+        await AuthProvider.ClearAsync();
+        Nav.NavigateTo("/", forceLoad: true);
+    }
+}

@@ -1,0 +1,134 @@
+@page "/register"
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="card shadow-sm">
+        <div class="card shadow-sm">
+            <h4 class="text-center mb-4">Register</h4>
+            <p class="text-center text-muted mb-4">Create a new account</p>
+
+            <EditForm Model="model" OnValidSubmit="HandleRegister">
+                <div class="mb-3">
+    <label class="form-label">Email</label>
+    <input type="text" class="form-control" @bind="model.Email" />
+</div>
+
+                <div class="mb-3">
+    <label class="form-label">Password</label>
+    <input type="password" class="form-control" @bind="model.Password" />
+</div>
+
+                <div class="mb-3">
+    <label class="form-label">Confirm Password</label>
+    <input type="password" class="form-control" @bind="model.ConfirmPassword" />
+</div>
+
+                <div class="mb-3">
+    <label class="form-label">First Name</label>
+    <input type="text" class="form-control" @bind="model.FirstName" />
+</div>
+
+                <div class="mb-3">
+    <label class="form-label">Last Name</label>
+    <input type="text" class="form-control" @bind="model.LastName" />
+</div>
+
+                @if (!string.IsNullOrEmpty(message))
+                {
+                    <div class="alert alert-info" role="alert">@message</div>
+                }
+
+                <button type="submit" class="btn btn-primary w-100" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                        <span>Registering...</span>
+                    }
+                    else
+                    {
+                        <span>Register</span>
+                    }
+                </button>
+            </EditForm>
+
+            <hr class="my-4" />
+
+            <p class="text-center text-muted mb-4">
+                Already have an account? <a href="/login">Login here</a>
+            </p>
+        </div>
+    </div>
+</div>
+
+@code {
+    private RegisterModel model = new();
+    private string? message;
+    private bool isLoading;
+
+    private class RegisterModel
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string ConfirmPassword { get; set; } = string.Empty;
+        public string FirstName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+    }
+
+    private async Task HandleRegister()
+    {
+        if (string.IsNullOrWhiteSpace(model.Email) ||
+            string.IsNullOrWhiteSpace(model.Password) ||
+            string.IsNullOrWhiteSpace(model.ConfirmPassword))
+        {
+            message = "Email, password and confirm password are required.";
+            return;
+        }
+
+        if (!string.Equals(model.Password, model.ConfirmPassword, StringComparison.Ordinal))
+        {
+            message = "Password and confirm password do not match.";
+            return;
+        }
+
+        isLoading = true;
+        message = string.Empty;
+
+        var response = await Http.PostAsJsonAsync("/auth/register", model);
+
+        if (response.IsSuccessStatusCode)
+        {
+            try
+            {
+                var callbackBaseUrl = $"{Nav.BaseUri.TrimEnd('/')}/confirm-email";
+                var payload = new
+                {
+                    Email = model.Email,
+                    CallbackBaseUrl = callbackBaseUrl
+                };
+
+                var confirmResponse = await Http.PostAsJsonAsync("/auth/send-confirmation-email", payload);
+
+                if (confirmResponse.IsSuccessStatusCode)
+                {
+                    message = "Registered successfully. Please check your email to confirm your account.";
+                }
+                else
+                {
+                    message = "Registered successfully, but failed to send confirmation email.";
+                }
+            }
+            catch
+            {
+                message = "Registered successfully, but failed to send confirmation email.";
+            }
+        }
+        else
+        {
+            var text = await response.Content.ReadAsStringAsync();
+            message = $"Registration failed. {text}";
+        }
+        isLoading = false;
+    }
+}
