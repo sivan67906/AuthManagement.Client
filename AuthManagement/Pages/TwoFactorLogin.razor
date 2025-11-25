@@ -1,267 +1,175 @@
 @page "/two-factor-login"
-@using AuthManagement.Services
 @using AuthManagement.Models
+@using AuthManagement.Services
 @using System.Net.Http.Json
-@using System.Net.Http.Headers
-@using System.Diagnostics
 @inject HttpClient Http
 @inject JwtAuthenticationStateProvider AuthProvider
 @inject NavigationManager Nav
-@inject ILogger<TwoFactorLogin> Logger
+@inject IJSRuntime JS
+@layout AuthLayout
+@implements IAsyncDisposable
 
-<div class="container mt-4">
-    <div class="card shadow-sm">
-        <h4 class="text-center mb-4">Two-Factor Verification</h4>
-        <p class="text-center text-muted mb-4">
-            Enter the verification code sent to your email
-        </p>
+<div class="authentication-wrapper authentication-basic container-p-y">
+    <div class="authentication-inner py-6">
+        <!-- Two Step Verification -->
+        <div class="card">
+            <div class="card-body">
+                <!-- Logo -->
+                <div class="app-brand justify-content-center mb-6">
+                    <a href="/" class="app-brand-link">
+                        <span class="app-brand-logo demo">
+                            <span class="text-primary">
+                                <svg width="32" height="22" viewBox="0 0 32 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path fill-rule="evenodd" clip-rule="evenodd" d="M0.00172773 0V6.85398C0.00172773 6.85398 -0.133178 9.01207 1.98092 10.8388L13.6912 21.9964L19.7809 21.9181L18.8042 9.88248L16.4951 7.17289L9.23799 0H0.00172773Z" fill="currentColor"></path>
+                                    <path opacity="0.06" fill-rule="evenodd" clip-rule="evenodd" d="M7.69824 16.4364L12.5199 3.23696L16.5541 7.25596L7.69824 16.4364Z" fill="#161616"></path>
+                                    <path opacity="0.06" fill-rule="evenodd" clip-rule="evenodd" d="M8.07751 15.9175L13.9419 4.63989L16.5849 7.28475L8.07751 15.9175Z" fill="#161616"></path>
+                                    <path fill-rule="evenodd" clip-rule="evenodd" d="M7.77295 16.3566L23.6563 0H32V6.88383C32 6.88383 31.8262 9.17836 30.6591 10.4057L19.7824 22H13.6938L7.77295 16.3566Z" fill="currentColor"></path>
+                                </svg>
+                            </span>
+                        </span>
+                        <span class="app-brand-text demo text-heading fw-bold">Auth System</span>
+                    </a>
+                </div>
+                <!-- /Logo -->
+                <h4 class="mb-1">Two Step Verification 💬</h4>
+                <p class="mb-6">
+                    We sent a verification code to your mobile. Enter the code from the mobile in the field below.
+                    <span class="fw-medium d-block mt-1">******1234</span>
+                </p>
 
-        @if (!string.IsNullOrEmpty(message))
-        {
-            <div class="alert alert-@(messageType.ToString().ToLower())" role="alert">@message</div>
-        }
+                <EditForm Model="model" OnValidSubmit="HandleVerify" class="mb-4">
+                    <p class="mb-2">Type your 6 digit security code</p>
+                    <div class="d-flex gap-2 mb-6">
+                        <input type="text" class="form-control text-center" maxlength="1" @bind="digit1" @oninput="MoveFocus" autofocus>
+                        <input type="text" class="form-control text-center" maxlength="1" @bind="digit2" @oninput="MoveFocus">
+                        <input type="text" class="form-control text-center" maxlength="1" @bind="digit3" @oninput="MoveFocus">
+                        <input type="text" class="form-control text-center" maxlength="1" @bind="digit4" @oninput="MoveFocus">
+                        <input type="text" class="form-control text-center" maxlength="1" @bind="digit5" @oninput="MoveFocus">
+                        <input type="text" class="form-control text-center" maxlength="1" @bind="digit6" @oninput="MoveFocus">
+                    </div>
 
-        <EditForm Model="model" OnValidSubmit="VerifyCode">
-            <div class="mb-3">
-                <label class="form-label">Verification Code</label>
-                <input type="text" class="form-control" @bind="model.Code" />
+                    @if (!string.IsNullOrEmpty(message))
+                    {
+                        <div class="alert alert-danger mb-4" role="alert">@message</div>
+                    }
+
+                    <button class="btn btn-primary d-grid w-100 mb-6" type="submit" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                            <span>Verifying...</span>
+                        }
+                        else
+                        {
+                            <span>Verify my account</span>
+                        }
+                    </button>
+                </EditForm>
+
+                <p class="text-center">
+                    Didn't get the code? <a href="javascript:void(0);" @onclick="ResendCode">Resend</a>
+                </p>
             </div>
-
-            <div class="d-flex flex-column gap-2">
-                <button type="submit" class="btn btn-primary w-100" disabled="@isBusy">
-                    @if (isBusy && busyAction == "verify")
-                    {
-                        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
-                        <span>Verifying...</span>
-                    }
-                    else
-                    {
-                        <span>Verify Code</span>
-                    }
-                </button>
-
-                <button type="button" class="btn btn-secondary w-100" disabled="@isBusy" @onclick="ResendCode">
-                    @if (isBusy && busyAction == "resend")
-                    {
-                        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
-                        <span>Resending...</span>
-                    }
-                    else
-                    {
-                        <span>Resend Code</span>
-                    }
-                </button>
-            </div>
-        </EditForm>
-
-        <hr class="my-4" />
-
-        <p class="text-center text-muted mb-4">
-            <a href="/login">Back to Login</a>
-        </p>
+        </div>
+        <!-- /Two Step Verification -->
     </div>
 </div>
 
 @code {
     private TwoFactorModel model = new();
     private string? message;
-    private AlertType messageType = AlertType.Info;
-    private bool isBusy;
-    private string? busyAction;
-    private Stopwatch _stopwatch = new();
+    private bool isLoading;
+    private string digit1 = string.Empty;
+    private string digit2 = string.Empty;
+    private string digit3 = string.Empty;
+    private string digit4 = string.Empty;
+    private string digit5 = string.Empty;
+    private string digit6 = string.Empty;
 
     private class TwoFactorModel
     {
         public string Code { get; set; } = string.Empty;
     }
 
-    private enum AlertType { Info, Success, Warning, Danger }
-
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        _stopwatch = Stopwatch.StartNew();
-        Logger.LogInformation("[2FA {Elapsed}ms] Initializing two-factor verification page",
-            _stopwatch.ElapsedMilliseconds);
-
-        var token = await AuthProvider.GetTokenAsync();
-        if (string.IsNullOrEmpty(token))
+        if (firstRender)
         {
-            Logger.LogWarning("[2FA {Elapsed}ms] No token found, redirecting to login",
-                _stopwatch.ElapsedMilliseconds);
-            Nav.NavigateTo("/login");
+            await JS.InvokeVoidAsync("loadScriptAndTrigger", "assets/js/main.js", true);
+            await JS.InvokeVoidAsync("loadScriptAndTrigger", "assets/js/popular.js", true);
+            await JS.InvokeVoidAsync("loadScriptAndTrigger", "assets/js/bootstrap5.js", true);
+            await JS.InvokeVoidAsync("loadScriptAndTrigger", "assets/js/auto-focus.js", true);
+            await JS.InvokeVoidAsync("loadScriptAndTrigger", "assets/js/pages-auth.js", true);
+        }
+        await JS.InvokeVoidAsync("eval", "typeof initPagesAuth === 'function' && initPagesAuth();");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await JS.InvokeVoidAsync("eval", "window.destroyPagesAuth && window.destroyPagesAuth();");
+    }
+
+    private void MoveFocus()
+    {
+        // This would ideally handle automatic focus movement between inputs
+        // For now, the user can manually move between inputs
+    }
+
+    private async Task HandleVerify()
+    {
+        model.Code = $"{digit1}{digit2}{digit3}{digit4}{digit5}{digit6}";
+
+        if (model.Code.Length != 6)
+        {
+            message = "Please enter all 6 digits.";
             return;
         }
 
-        Logger.LogInformation("[2FA {Elapsed}ms] Token verified, configuring HTTP client",
-            _stopwatch.ElapsedMilliseconds);
+        isLoading = true;
+        message = null;
 
-        Http.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
+        try
+        {
+            var response = await Http.PostAsJsonAsync("/auth/verify-2fa", model);
+            var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
 
-        await ResendCode();
+            if (response.IsSuccessStatusCode && result?.Success == true)
+            {
+                await AuthProvider.SetTwoFactorVerifiedAsync(true);
+                Nav.NavigateTo("/");
+            }
+            else
+            {
+                message = result?.Message ?? "Invalid code. Please try again.";
+            }
+        }
+        catch (Exception)
+        {
+            message = "An error occurred. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
     }
 
     private async Task ResendCode()
     {
-        _stopwatch = _stopwatch ?? Stopwatch.StartNew();
-        Logger.LogInformation("[2FA {Elapsed}ms] Resend code requested",
-            _stopwatch.ElapsedMilliseconds);
-
-        isBusy = true;
-        busyAction = "resend";
-        message = null;
-
         try
         {
-            var token = await AuthProvider.GetTokenAsync();
-            if (string.IsNullOrEmpty(token))
+            var response = await Http.PostAsync("/auth/resend-2fa", null);
+            var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+
+            if (response.IsSuccessStatusCode && result?.Success == true)
             {
-                Logger.LogWarning("[2FA {Elapsed}ms] Token missing during resend, redirecting to login",
-                    _stopwatch.ElapsedMilliseconds);
-                Nav.NavigateTo("/login");
-                return;
-            }
-
-            Http.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            Logger.LogInformation("[2FA {Elapsed}ms] Sending 2FA code generation request",
-                _stopwatch.ElapsedMilliseconds);
-
-            var response = await Http.PostAsync("/auth/2fa/generate", null);
-
-            Logger.LogInformation("[2FA {Elapsed}ms] 2FA generation response received - Status: {StatusCode}",
-                _stopwatch.ElapsedMilliseconds, response.StatusCode);
-
-            if (response.IsSuccessStatusCode)
-            {
-                message = "A new verification code has been sent to your email.";
-                messageType = AlertType.Success;
-                Logger.LogInformation("[2FA {Elapsed}ms] Verification code sent successfully",
-                    _stopwatch.ElapsedMilliseconds);
-            }
-            else
-            {
-                message = "Failed to send verification code. Please try again.";
-                messageType = AlertType.Danger;
-                Logger.LogWarning("[2FA {Elapsed}ms] Failed to send verification code",
-                    _stopwatch.ElapsedMilliseconds);
+                message = "Code resent successfully!";
+                await Task.Delay(3000);
+                message = null;
             }
         }
-        catch (HttpRequestException httpEx)
+        catch (Exception)
         {
-            Logger.LogError(httpEx, "[2FA {Elapsed}ms] HTTP error during code resend",
-                _stopwatch.ElapsedMilliseconds);
-            message = "Unable to connect to the server. Please check your internet connection.";
-            messageType = AlertType.Danger;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "[2FA {Elapsed}ms] Error resending verification code",
-                _stopwatch.ElapsedMilliseconds);
-            message = "An error occurred while sending the code. Please try again.";
-            messageType = AlertType.Danger;
-        }
-        finally
-        {
-            isBusy = false;
-            busyAction = null;
-        }
-    }
-
-    private async Task VerifyCode()
-    {
-        if (string.IsNullOrWhiteSpace(model.Code))
-        {
-            message = "Verification code is required.";
-            messageType = AlertType.Warning;
-            return;
-        }
-
-        _stopwatch = _stopwatch ?? Stopwatch.StartNew();
-        Logger.LogInformation("[2FA {Elapsed}ms] Code verification initiated",
-            _stopwatch.ElapsedMilliseconds);
-
-        isBusy = true;
-        busyAction = "verify";
-        message = null;
-
-        try
-        {
-            var token = await AuthProvider.GetTokenAsync();
-            if (string.IsNullOrEmpty(token))
-            {
-                Logger.LogWarning("[2FA {Elapsed}ms] Token missing during verification, redirecting to login",
-                    _stopwatch.ElapsedMilliseconds);
-                Nav.NavigateTo("/login");
-                return;
-            }
-
-            Http.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", token);
-
-            Logger.LogInformation("[2FA {Elapsed}ms] Sending verification request",
-                _stopwatch.ElapsedMilliseconds);
-
-            var response = await Http.PostAsJsonAsync("/auth/2fa/verify", model);
-
-            Logger.LogInformation("[2FA {Elapsed}ms] Verification response received - Status: {StatusCode}",
-                _stopwatch.ElapsedMilliseconds, response.StatusCode);
-
-            if (response.IsSuccessStatusCode)
-            {
-                Logger.LogInformation("[2FA {Elapsed}ms] Verification successful, setting authentication state",
-                    _stopwatch.ElapsedMilliseconds);
-
-                await AuthProvider.SetTwoFactorVerifiedAsync(true);
-
-                Logger.LogInformation("[2FA {Elapsed}ms] Authentication state updated, navigating to home",
-                    _stopwatch.ElapsedMilliseconds);
-
-                message = "Verification successful. Redirecting...";
-                messageType = AlertType.Success;
-
-                await Task.Delay(500);
-                Nav.NavigateTo("/", forceLoad: false);
-
-                Logger.LogInformation("[2FA {Elapsed}ms] Navigation initiated",
-                    _stopwatch.ElapsedMilliseconds);
-            }
-            else
-            {
-                try
-                {
-                    var errorResponse = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
-                    message = errorResponse?.Message ?? "Verification failed. Please check your code and try again.";
-                }
-                catch
-                {
-                    message = "Verification failed. Please check your code and try again.";
-                }
-
-                messageType = AlertType.Danger;
-                Logger.LogWarning("[2FA {Elapsed}ms] Verification failed - {Message}",
-                    _stopwatch.ElapsedMilliseconds, message);
-            }
-        }
-        catch (HttpRequestException httpEx)
-        {
-            Logger.LogError(httpEx, "[2FA {Elapsed}ms] HTTP error during verification",
-                _stopwatch.ElapsedMilliseconds);
-            message = "Unable to connect to the server. Please check your internet connection.";
-            messageType = AlertType.Danger;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "[2FA {Elapsed}ms] Error verifying code",
-                _stopwatch.ElapsedMilliseconds);
-            message = "An error occurred during verification. Please try again.";
-            messageType = AlertType.Danger;
-        }
-        finally
-        {
-            isBusy = false;
-            busyAction = null;
+            message = "Failed to resend code.";
         }
     }
 }
