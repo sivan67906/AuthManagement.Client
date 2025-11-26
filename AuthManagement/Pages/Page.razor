@@ -371,7 +371,7 @@
     {
         try
         {
-            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+            var confirmed = await JSRuntime.InvokeAsync<bool>("showDeleteConfirmation",
                 "Delete Page",
                 $"Are you sure you want to delete '{page.Name}'? This action cannot be undone.");
 

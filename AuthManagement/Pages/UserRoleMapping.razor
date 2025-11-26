@@ -500,7 +500,7 @@
     {
         try
         {
-            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+            var confirmed = await JSRuntime.InvokeAsync<bool>("showDeleteConfirmation",
                 "Delete User Role Mapping",
                 $"Are you sure you want to delete the mapping for user '{mapping.UserEmail}' with role '{mapping.RoleName}'? This action cannot be undone.");
 

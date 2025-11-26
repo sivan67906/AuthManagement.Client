@@ -5,14 +5,15 @@
 <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 9999;">
     @foreach (var toast in _toasts)
     {
-        <div class="toast show" role="alert">
-            <div class="toast-header @GetToastHeaderClass(toast.Level)">
-                <strong class="me-auto">@GetToastTitle(toast.Level)</strong>
-                <button type="button" class="btn-close" @onclick="() => RemoveToast(toast.Id)"></button>
+        <div class="toast show border-0 shadow-lg mb-3 @GetToastClass(toast.Level)" role="alert" style="min-width: 350px; max-width: 450px; border-radius: 4px; overflow: hidden;">
+            <div class="d-flex align-items-center p-3">
+                <div class="toast-column me-3 d-flex align-items-center">
+                    <i class="fa-solid @GetToastIcon(toast.Level) @GetIconColorClass(toast.Level)" style="font-size: 1.75rem;"></i>
+                    <span class="ms-3" style="font-size: 1.07rem; font-weight: 500; color: #2c2c2c;">@toast.Message</span>
+                </div>
+                <i class="fa-solid fa-xmark ms-auto" @onclick="() => RemoveToast(toast.Id)" style="color: #aeb0d7; cursor: pointer; font-size: 1.2rem;"></i>
             </div>
-            <div class="toast-body">
-                @toast.Message
-            </div>
+            <div class="toast-progress @GetProgressClass(toast.Level)"></div>
         </div>
     }
 </div>
@@ -53,27 +54,51 @@
         }
     }
 
-    private string GetToastHeaderClass(ToastLevel level)
+    private string GetToastClass(ToastLevel level)
     {
         return level switch
         {
-            ToastLevel.Success => "bg-success text-white",
-            ToastLevel.Error => "bg-danger text-white",
-            ToastLevel.Warning => "bg-warning text-dark",
-            ToastLevel.Info => "bg-info text-white",
-            _ => "bg-primary text-white"
+            ToastLevel.Success => "toast-success",
+            ToastLevel.Error => "toast-error",
+            ToastLevel.Warning => "toast-warning",
+            ToastLevel.Info => "toast-info",
+            _ => "toast-info"
         };
     }
 
-    private string GetToastTitle(ToastLevel level)
+    private string GetToastIcon(ToastLevel level)
     {
         return level switch
         {
-            ToastLevel.Success => "Success",
-            ToastLevel.Error => "Error",
-            ToastLevel.Warning => "Warning",
-            ToastLevel.Info => "Info",
-            _ => "Notification"
+            ToastLevel.Success => "fa-circle-check",
+            ToastLevel.Error => "fa-circle-xmark",
+            ToastLevel.Warning => "fa-triangle-exclamation",
+            ToastLevel.Info => "fa-circle-info",
+            _ => "fa-circle-info"
+        };
+    }
+
+    private string GetIconColorClass(ToastLevel level)
+    {
+        return level switch
+        {
+            ToastLevel.Success => "text-success-toast",
+            ToastLevel.Error => "text-error-toast",
+            ToastLevel.Warning => "text-warning-toast",
+            ToastLevel.Info => "text-info-toast",
+            _ => "text-info-toast"
+        };
+    }
+
+    private string GetProgressClass(ToastLevel level)
+    {
+        return level switch
+        {
+            ToastLevel.Success => "progress-success",
+            ToastLevel.Error => "progress-error",
+            ToastLevel.Warning => "progress-warning",
+            ToastLevel.Info => "progress-info",
+            _ => "progress-info"
         };
     }
 

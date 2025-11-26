@@ -327,7 +327,7 @@ public class RBACService
     public async Task<ApiResponse<List<UserDto>>> GetAllUsersAsync()
     {
         await SetAuthorizationHeaderAsync();
-        return await _httpClient.GetFromJsonAsync<ApiResponse<List<UserDto>>>("api/user") 
+        return await _httpClient.GetFromJsonAsync<ApiResponse<List<UserDto>>>("api/useraccess/users") 
                ?? new ApiResponse<List<UserDto>> { Success = false, Data = new List<UserDto>() };
     }
 

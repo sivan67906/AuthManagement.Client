@@ -31,7 +31,7 @@ builder.Services.AddScoped(sp =>
     
     var httpClient = new HttpClient(handler)
     {
-        BaseAddress = new Uri("https://localhost:7250"), // Ocelot gateway
+        BaseAddress = new Uri("https://localhost:1850"), // Ocelot gateway
         Timeout = TimeSpan.FromSeconds(30)
     };
     
@@ -60,6 +60,8 @@ builder.Services.AddScoped<NavigationService>();
 // Register Bootstrap UI Services
 builder.Services.AddScoped<ToastService>();
 builder.Services.AddScoped<BootstrapDialogService>();
+// Register SweetAlert Service for confirmations and toasts
+builder.Services.AddScoped<SweetAlertService>();
 
 var host = builder.Build();
 

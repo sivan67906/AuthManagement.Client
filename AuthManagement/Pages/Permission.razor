@@ -357,7 +357,7 @@
     {
         try
         {
-            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+            var confirmed = await JSRuntime.InvokeAsync<bool>("showDeleteConfirmation",
                 "Delete Permission",
                 $"Are you sure you want to delete '{permission.Name}'? This action cannot be undone.");
 

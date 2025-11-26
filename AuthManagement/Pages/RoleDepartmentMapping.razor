@@ -432,7 +432,7 @@
     {
         try
         {
-            var confirmed = await JSRuntime.InvokeAsync<bool>("confirmDelete",
+            var confirmed = await JSRuntime.InvokeAsync<bool>("showDeleteConfirmation",
                 "Delete Role Department Mapping",
                 $"Are you sure you want to delete the mapping between role '{mapping.RoleName}' and department '{mapping.DepartmentName}'? This action cannot be undone.");
 
